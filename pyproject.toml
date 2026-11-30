@@ -20,7 +20,7 @@ safesignal = "safesignal.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["safesignal*", "core*", "db*"]
+include = ["safesignal*", "core*", "db*", "services*"]
 exclude = ["tests*"]
 
 [tool.pytest.ini_options]
