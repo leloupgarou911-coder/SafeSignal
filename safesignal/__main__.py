@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import Sequence
 
 from core.config import MAX_MESSAGE_LENGTH, SUPPORTED_LANGUAGES
-from core.detector import analyze_message
 from core.language import detect_language
+from services.analysis_service import analyze_for_interface
 
 LOGGER = logging.getLogger("safesignal")
 
@@ -78,8 +78,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         message = _read_message(args, sys.stdin)
         language = args.language or detect_language(message)
         LOGGER.debug("Analyse démarrée (langue=%s, caractères=%d)", language, len(message))
-        report = analyze_message(message, language)
-        report["detected_language"] = detect_language(message)
+        # Share validation and report construction with the web interface.
+        # Keep custom rules disabled to preserve the CLI previous behavior.
+        report = analyze_for_interface(message, language, use_custom_rules=False)
         if args.json:
             sys.stdout.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
         else:

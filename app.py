@@ -4,16 +4,18 @@ from pathlib import Path
 
 import streamlit as st
 
-from core.detector import analyze_message
-from core.language import detect_language
+from services.analysis_service import analyze_for_interface
 from core.explain import LIBRARY
 from core.prevention import get_guides
 from core.quiz import get_quiz
-from core.ocr import extract_text, InvalidImageError, OCRUnavailableError
+from services.ocr_service import extract_uploaded_text, InvalidImageError, OCRUnavailableError
 from core.calibration import evaluate_synthetic_corpus
-from db.storage import (
-    add_custom_rule, clear_history, delete_custom_rule, get_custom_rules,
-    init_db, list_history, save_analysis,
+from db.storage import init_db
+from services.custom_rules_service import (
+    create_custom_rule, get_saved_custom_rules, remove_custom_rule,
+)
+from services.history_service import (
+    erase_history, get_recent_history, save_consented_analysis,
 )
 
 ROOT = Path(__file__).parent
@@ -137,13 +139,15 @@ with analyze_tab:
             st.warning(T["empty_warning"])
         else:
             try:
-                custom_rules = get_custom_rules() if DB_READY else []
-                report = analyze_message(message, lang, custom_rules=custom_rules)
-                report["detected_language"] = detect_language(message)
+                report = analyze_for_interface(
+                    message,
+                    lang,
+                    use_custom_rules=DB_READY,
+                )
                 st.session_state["report"] = report
                 if consent:
                     if DB_READY:
-                        save_analysis(report, message, consent=True)
+                        save_consented_analysis(report, message, consent=True)
                         st.success(E["saved"])
                     else:
                         st.warning(E["storage"])
@@ -196,7 +200,7 @@ with ocr_tab:
         st.image(uploaded_image, caption=T["ocr_preview"], use_container_width=True)
         if st.button(T["ocr_button"], type="primary", key="run_local_ocr"):
             try:
-                extracted = extract_text(uploaded_image.getvalue(), language_codes[ocr_language])
+                extracted = extract_uploaded_text(uploaded_image.getvalue(), language_codes[ocr_language])
                 st.session_state["ocr_extracted_text"] = extracted
                 st.session_state["ocr_error"] = None
             except InvalidImageError as exc:
@@ -264,7 +268,7 @@ with rules_tab:
                 st.warning(T["rule_required"])
             else:
                 try:
-                    added = add_custom_rule(new_keyword, new_label, new_explanation)
+                    added = create_custom_rule(new_keyword, new_label, new_explanation)
                     if added:
                         st.success(E["rule_saved"])
                     else:
@@ -277,7 +281,7 @@ with rules_tab:
         st.warning(E["storage"])
     else:
         try:
-            custom_rules = get_custom_rules()
+            custom_rules = get_saved_custom_rules()
             if not custom_rules:
                 st.info(T["rules_empty"])
             for rule_id, keyword, rule_label, explanation in custom_rules:
@@ -287,7 +291,7 @@ with rules_tab:
                     st.caption(explanation)
                 with col_delete:
                     if st.button(T["rule_delete"], key=f"delete_rule_{rule_id}"):
-                        delete_custom_rule(rule_id)
+                        remove_custom_rule(rule_id)
                         st.success(E["rule_deleted"])
                         st.rerun()
         except sqlite3.Error:
@@ -321,7 +325,7 @@ with history_tab:
         st.warning(E["storage"])
     else:
         try:
-            rows = list_history()
+            rows = get_recent_history()
             if not rows:
                 st.write(T["history_empty"])
             for row in rows:
@@ -344,7 +348,7 @@ with history_tab:
                             if finding.get("advice"):
                                 st.markdown(f'**{T["advice"]}** {finding["advice"]}')
             if rows and st.button(T["clear_history"]):
-                clear_history()
+                erase_history()
                 st.rerun()
         except (sqlite3.Error, ValueError, TypeError, KeyError):
             st.error(E["history"])
