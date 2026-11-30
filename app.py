@@ -4,8 +4,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from core.detector import analyze_message
-from core.language import detect_language
+from services.analysis_service import analyze_for_interface
 from core.explain import LIBRARY
 from core.prevention import get_guides
 from core.quiz import get_quiz
@@ -137,9 +136,11 @@ with analyze_tab:
             st.warning(T["empty_warning"])
         else:
             try:
-                custom_rules = get_custom_rules() if DB_READY else []
-                report = analyze_message(message, lang, custom_rules=custom_rules)
-                report["detected_language"] = detect_language(message)
+                report = analyze_for_interface(
+                    message,
+                    lang,
+                    use_custom_rules=DB_READY,
+                )
                 st.session_state["report"] = report
                 if consent:
                     if DB_READY:
